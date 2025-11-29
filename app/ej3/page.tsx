@@ -99,8 +99,11 @@ export default function Page() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running, gameOver]);
 
-  function finishGame(won: boolean) {
-    const matchedPairs = Object.keys(matched).length / 2;
+  function finishGame(won: boolean, matchedPairsOverride?: number) {
+    const matchedPairs =
+      typeof matchedPairsOverride === 'number'
+        ? matchedPairsOverride
+        : Math.floor(Object.values(matched).filter(Boolean).length / 2);
     if (won) {
       setGameOver({
         won: true,
@@ -109,8 +112,7 @@ export default function Page() {
         )} y ${attempts} intentos!`,
       });
     } else {
-      const pairs = Object.values(matched).filter(Boolean).length / 2;
-      setGameOver({ won: false, message: `Se emparejaron ${pairs} de 6 pares.` });
+      setGameOver({ won: false, message: `Se emparejaron ${matchedPairs} de 6 pares.` });
     }
     setRunning(false);
     disableRef.current = true;
@@ -153,14 +155,18 @@ export default function Page() {
       if (c1.pairId === c2.pairId) {
         // match
         setTimeout(() => {
-          setMatched((m) => ({ ...m, [c1.uid]: true, [c2.uid]: true }));
-          setFlipped([]);
-          disableRef.current = false;
-          // check win
-          const matchedCount = Object.values(matched).filter(Boolean).length + 2;
-          if (matchedCount === cards.length) {
-            finishGame(true);
-          }
+          setMatched((m) => {
+            const next = { ...m, [c1.uid]: true, [c2.uid]: true };
+            // compute matched pairs from the new state
+            const matchedPairs = Math.floor(Object.values(next).filter(Boolean).length / 2);
+            // clear flipped and re-enable
+            setFlipped([]);
+            disableRef.current = false;
+            if (matchedPairs === PAIRS.length) {
+              finishGame(true, matchedPairs);
+            }
+            return next;
+          });
         }, 500);
       } else {
         // not match
@@ -221,26 +227,47 @@ export default function Page() {
                 className="w-full h-36 flex items-center justify-center bg-transparent p-0"
                 aria-label={`Card ${card.name}`}
               >
-                <div className="relative w-28 h-28 perspective">
-                  {/* Back */}
-                  <img
-                    src={CARD_BACK}
-                    alt="back"
-                    className={`absolute inset-0 w-full h-full object-contain transition-transform duration-300 ${
-                      isFlipped ? 'opacity-0 scale-90' : 'opacity-100 scale-100'
-                    }`}
-                    draggable={false}
-                  />
+                <div className="relative w-28 h-28" style={{ perspective: 1000 }}>
+                  <div
+                    className="absolute inset-0 w-full h-full"
+                    style={{
+                      transformStyle: 'preserve-3d',
+                      transition: 'transform 600ms',
+                      transform: isFlipped ? 'rotateY(180deg)' : 'rotateY(0deg)'
+                    }}
+                  >
+                    {/* Back face (visible when not flipped) */}
+                    <img
+                      src={CARD_BACK}
+                      alt="back"
+                      draggable={false}
+                      style={{
+                        position: 'absolute',
+                        inset: 0,
+                        width: '100%',
+                        height: '100%',
+                        objectFit: 'contain',
+                        backfaceVisibility: 'hidden',
+                        transform: 'rotateY(0deg)'
+                      }}
+                    />
 
-                  {/* Front */}
-                  <img
-                    src={card.img}
-                    alt={card.name}
-                    className={`absolute inset-0 w-full h-full object-contain transition-transform duration-300 ${
-                      isFlipped ? 'opacity-100 scale-100' : 'opacity-0 scale-90'
-                    }`}
-                    draggable={false}
-                  />
+                    {/* Front face (visible when flipped) */}
+                    <img
+                      src={card.img}
+                      alt={card.name}
+                      draggable={false}
+                      style={{
+                        position: 'absolute',
+                        inset: 0,
+                        width: '100%',
+                        height: '100%',
+                        objectFit: 'contain',
+                        backfaceVisibility: 'hidden',
+                        transform: 'rotateY(180deg)'
+                      }}
+                    />
+                  </div>
                 </div>
               </button>
             );
@@ -256,7 +283,7 @@ export default function Page() {
 
         {gameOver && (
           <div className="fixed inset-0 bg-black/50 flex items-center justify-center">
-            <div className="bg-white rounded-lg p-6 max-w-md text-center">
+            <div className="bg-white text-black rounded-lg p-6 max-w-md text-center">
               <div className="text-xl font-semibold mb-2">
                 {gameOver.won ? '¡Ganaste!' : "¡Se acabó el tiempo!"}
               </div>
